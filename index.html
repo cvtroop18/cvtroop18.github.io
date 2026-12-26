@@ -36,7 +36,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}.times{display:flex;just
 </style>
 </head>
 <body>
-<header><h1>Eclectic</h1><div class="sub">Modern country • Pop • ’90s rap • Oldies</div></header>
+<header><h1>Eclectic</h1><div class="sub">Yacht rock & classics • Americana country • Acoustic pop • ’90s R&B/rap</div></header>
 <main class="wrap">
 <section id="view-home" class="view active">
   <p class="sub">Free on-demand discovery plus live radio. Recommendations learn on this phone from likes, skips, completions, and repeats.</p>
@@ -84,20 +84,23 @@ input[type=range]{width:100%;accent-color:var(--accent)}.times{display:flex;just
 <script>
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const GENRES=["Country","Pop","90s Rap","Oldies"];
-const LABEL={Country:"Country",Pop:"Pop","90s Rap":"’90s Rap",Oldies:"Oldies"};
+const LABEL={Country:"Country",Pop:"Pop","90s Rap":"’90s R&B/Rap",Oldies:"Classics"};
 const SEEDS=[
- {title:"Modern Country Discovery",genre:"Country",audiusGenre:"Country",queries:["modern country","country pop","americana","outlaw country"],minPlays:5,minFav:1},
- {title:"Pop Discovery",genre:"Pop",audiusGenre:"Pop",queries:["indie pop","synth pop","alt pop","bedroom pop"],minPlays:500,minFav:10},
- {title:"’90s Rap & Boom Bap",genre:"90s Rap",audiusGenre:"Hip-Hop/Rap",queries:["90s hip hop","boom bap","golden era hip hop","old school rap"],minPlays:100,minFav:5},
- {title:"Oldies & Throwbacks",genre:"Oldies",audiusGenre:null,queries:["doo wop","motown","classic soul","retro funk"],minPlays:50,minFav:2}
+ {title:"Americana & Modern Country",genre:"Country",audiusGenre:"Country",queries:["americana","country folk","modern country","red dirt country","acoustic country"],minPlays:5,minFav:1},
+ {title:"Acoustic Pop & Pop Rock",genre:"Pop",audiusGenre:"Pop",queries:["acoustic pop","singer songwriter","pop rock","indie pop","folk pop"],minPlays:300,minFav:8},
+ {title:"’90s R&B, Rap & Boom Bap",genre:"90s Rap",audiusGenre:"Hip-Hop/Rap",queries:["90s r&b","boom bap","west coast hip hop","old school rap","melodic rap"],minPlays:100,minFav:5},
+ {title:"Yacht Rock & 70s/80s Classics",genre:"Oldies",audiusGenre:null,queries:["yacht rock","soft rock","classic rock","folk rock","singer songwriter","70s rock"],minPlays:20,minFav:1}
 ];
-const RADIO_TAGS={Country:"country",Pop:"top 40","90s Rap":"old school",Oldies:"oldies"};
+const RADIO_TAGS={Country:"country",Pop:"top 40","90s Rap":"old school",Oldies:"classic rock"};
 const BLOCKED=["kids","children","nursery","lullaby","sound effect","ringtone","karaoke","backing track","sample pack","loop kit","drum kit","royalty free","production music","stock music","podcast","audiobook","asmr","j-pop","anime","sped up","nightcore"];
 let taste=loadTaste();
 let playlists=[], stationsByGenre={}, radioGenre="Country", queue=[], queueIndex=-1, current=null, stationStarted=null;
 const audio=$("#audio");
 
-function loadTaste(){try{return Object.assign({weights:{Country:1,Pop:1,"90s Rap":1,Oldies:1},liked:[],disliked:[],favorites:[],recent:[],plays:{},skips:{},completions:{},artist:{},tags:{}},JSON.parse(localStorage.getItem("eclectic.taste.v1")||"{}"))}catch{return{weights:{Country:1,Pop:1,"90s Rap":1,Oldies:1},liked:[],disliked:[],favorites:[],recent:[],plays:{},skips:{},completions:{},artist:{},tags:{}}}}
+const DEFAULT_TASTE={version:2,weights:{Country:1.15,Pop:1.25,"90s Rap":.65,Oldies:1.8},liked:[],disliked:[],favorites:[],recent:[],plays:{},skips:{},completions:{},artist:{},tags:{"yacht rock":6,"soft rock":5,"classic rock":5,"folk rock":4,"singer songwriter":4,acoustic:4,americana:4,"country folk":4,"folk pop":3,"pop rock":3,"alternative rock":2,"90s r&b":2,"boom bap":1.5}};
+function loadTaste(){try{const stored=JSON.parse(localStorage.getItem("eclectic.taste.v1")||"{}");
+ if(stored.version!==2){const reset=Object.assign({},DEFAULT_TASTE,{liked:stored.liked||[],favorites:stored.favorites||[],recent:stored.recent||[]});localStorage.setItem("eclectic.taste.v1",JSON.stringify(reset));return reset}
+ return Object.assign({},DEFAULT_TASTE,stored)}catch{return Object.assign({},DEFAULT_TASTE)}}
 function saveTaste(){localStorage.setItem("eclectic.taste.v1",JSON.stringify(taste));renderLibrary()}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function fmt(sec){if(!isFinite(sec)||sec<0)return"0:00";sec=Math.floor(sec);return Math.floor(sec/60)+":"+String(sec%60).padStart(2,"0")}
@@ -185,7 +188,7 @@ function renderLibrary(){
  $("#recent").innerHTML=rec.length?rec.map((t,i)=>trackRow(t,rec,i)).join(""):'<p class="sub">Nothing played yet.</p>';bindRows($("#recent"),rec);
 }
 $("#refreshBtn").onclick=()=>{stationsByGenre={};loadCatalog();alert("Recommendations refreshed from your taste.")};
-$("#resetBtn").onclick=()=>{if(confirm("Reset favorites, history, and taste weights?")){localStorage.removeItem("eclectic.taste.v1");taste=loadTaste();saveTaste();loadCatalog()}};
+$("#resetBtn").onclick=()=>{if(confirm("Reset favorites, history, and taste weights to your YouTube Music profile?")){localStorage.removeItem("eclectic.taste.v1");taste=loadTaste();saveTaste();loadCatalog()}};
 renderLibrary();loadCatalog();
 </script>
 </body>
