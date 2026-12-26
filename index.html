@@ -36,7 +36,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}.times{display:flex;just
 </style>
 </head>
 <body>
-<header><h1>Eclectic</h1><div class="sub">Yacht rock & classics • Americana country • Acoustic pop • ’90s R&B/rap</div><div class="sub" style="color:#2dd4bf;font-weight:700">Taste profile v3 • reset from YouTube Music</div></header>
+<header><h1>Eclectic</h1><div class="sub">Yacht rock & classics • Americana country • Acoustic pop • ’90s R&B/rap</div><div class="sub" style="color:#2dd4bf;font-weight:700">Taste profile v3.1 • reset from YouTube Music • fast load</div></header>
 <main class="wrap">
 <section id="view-home" class="view active">
   <p class="sub">Free on-demand discovery plus live radio. Recommendations learn on this phone from likes, skips, completions, and repeats.</p>
@@ -107,22 +107,23 @@ function fmt(sec){if(!isFinite(sec)||sec<0)return"0:00";sec=Math.floor(sec);retu
 function score(t){let s=(taste.weights[t.genre]||1)*12+Math.log10((t.playCount||0)+10)*2+Math.log10((t.favoriteCount||0)+2)*3+(taste.artist[t.artist]||0);for(const tag of t.tags||[])s+=taste.tags[tag.toLowerCase()]||0;if(taste.liked.includes(t.id))s+=25;if(taste.disliked.includes(t.id))s-=60;s+=(taste.completions[t.id]||0)*4-(taste.skips[t.id]||0)*6-Math.min(taste.plays[t.id]||0,8)*.7;return s}
 function usable(t,seed){const hay=(t.title+" "+t.artist+" "+(t.tags||[]).join(" ")).toLowerCase();return t.streamURL&&t.duration>=90&&t.duration<=480&&!BLOCKED.some(x=>hay.includes(x))&&(!seed||t.playCount>=seed.minPlays||t.favoriteCount>=seed.minFav)}
 function mapTrack(x,genre){return{id:x.id,title:x.title||"Untitled",artist:x.user?.name||"Unknown artist",artwork:x.artwork?.["480x480"]||x.artwork?.["150x150"]||"",streamURL:x.stream?.url||("https://api.audius.co/v1/tracks/"+x.id+"/stream"),duration:x.duration||0,genre,tags:(x.tags||"").split(",").map(s=>s.trim()).filter(Boolean),playCount:x.play_count||0,favoriteCount:x.favorite_count||0,live:false}}
-async function audius(path,params){const u=new URL("https://api.audius.co/v1/"+path);for(const[k,v]of Object.entries(params))u.searchParams.set(k,v);const r=await fetch(u);if(!r.ok)throw new Error("Audius "+r.status);return (await r.json()).data||[]}
+async function audius(path,params){const u=new URL("https://api.audius.co/v1/"+path);for(const[k,v]of Object.entries(params))u.searchParams.set(k,v);const c=new AbortController();const timer=setTimeout(()=>c.abort(),10000);try{const r=await fetch(u,{signal:c.signal});if(!r.ok)throw new Error("Audius "+r.status);return (await r.json()).data||[]}finally{clearTimeout(timer)}}
 async function loadCatalog(){
- $("#homeStatus").textContent="Loading your playlists…";
+ try{const cached=JSON.parse(localStorage.getItem("eclectic.playlists.v3")||"null");if(cached?.length){playlists=cached;renderHome();$("#homeStatus").textContent="Showing saved playlists while refreshing…"}else $("#homeStatus").textContent="Loading your playlists…"}catch{$("#homeStatus").textContent="Loading your playlists…"}
  try{
-  const built=[];
-  for(const seed of SEEDS){
+  const built=await Promise.all(SEEDS.map(async seed=>{
    const jobs=seed.queries.map(q=>audius("tracks/search",{query:q,limit:25}).catch(()=>[]));
    if(seed.audiusGenre)jobs.push(audius("tracks/trending",{genre:seed.audiusGenre,limit:50}).catch(()=>[]));
    const all=(await Promise.all(jobs)).flat().filter(x=>x.is_streamable&&!x.is_stream_gated).map(x=>mapTrack(x,seed.genre));
    const seen=new Set(),tracks=all.filter(t=>usable(t,seed)&&!seen.has(t.id)&&seen.add(t.id)).sort((a,b)=>score(b)-score(a)).slice(0,30);
-   built.push({title:seed.title,genre:seed.genre,tracks});
-  }
+   return{title:seed.title,genre:seed.genre,tracks};
+  }));
+  if(!built.some(p=>p.tracks.length))throw new Error("No tracks returned");
   const mix=[];let i=0;while(mix.length<40&&built.some(p=>i<p.tracks.length)){for(const p of built)if(p.tracks[i]&&mix.length<40)mix.push(p.tracks[i]);i++}
   playlists=[{title:"Your Eclectic Mix",genre:null,tracks:mix.sort((a,b)=>score(b)-score(a))},...built];
+  try{localStorage.setItem("eclectic.playlists.v3",JSON.stringify(playlists))}catch{}
   renderHome();$("#homeStatus").classList.add("hidden");
- }catch(e){$("#homeStatus").innerHTML='<span class="error">Could not load playlists. Check connection and pull refresh in Library.</span>'}
+ }catch(e){if(playlists.length){$("#homeStatus").textContent="Refresh failed — showing saved playlists."}else{$("#homeStatus").innerHTML='<span class="error">Playlists did not load. Tap Library → Refresh recommendations, or reopen Eclectic.</span>'}}
 }
 function trackRow(t,list,index){const liked=taste.liked.includes(t.id);return `<div class="row"><img class="art" src="${esc(t.artwork)}" alt="" loading="lazy" onerror="this.outerHTML='<div class=art>♪</div>'"><div class="meta"><div class="title">${esc(t.title)}</div><div class="artist">${esc(t.artist)} • ${esc(LABEL[t.genre]||t.genre)} • ${fmt(t.duration)}</div></div><button class="iconbtn ${liked?"on":""}" data-like="${esc(t.id)}" aria-label="Favorite">${liked?"♥":"♡"}</button><button class="iconbtn" data-play="${index}" aria-label="Play">▶</button></div>`}
 function bindRows(container,list){container.querySelectorAll("[data-play]").forEach(b=>b.onclick=()=>play(list[+b.dataset.play],list,+b.dataset.play));container.querySelectorAll("[data-like]").forEach(b=>b.onclick=()=>{const t=list.find(x=>x.id===b.dataset.like);if(t)toggleLike(t)})}
