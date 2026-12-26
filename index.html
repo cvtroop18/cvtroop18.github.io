@@ -6,6 +6,8 @@
 <title>Eclectic</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0b1220">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; media-src https: blob:; connect-src 'self' https:; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Eclectic">
@@ -36,7 +38,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}.times{display:flex;just
 </style>
 </head>
 <body>
-<header><h1>Eclectic</h1><div class="sub">Yacht rock & classics • Americana country • Acoustic pop • ’90s R&B/rap</div><div class="sub" style="color:#2dd4bf;font-weight:700">Taste profile v4 • YouTube Music reset • offline downloads</div></header>
+<header><h1>Eclectic</h1><div class="sub">Yacht rock & classics • Americana country • Acoustic pop • ’90s R&B/rap</div><div class="sub" style="color:#2dd4bf;font-weight:700">Taste profile v4.1 • security-hardened • offline downloads paused</div></header>
 <main class="wrap">
 <section id="view-home" class="view active">
   <p class="sub">Free on-demand discovery plus live radio. Recommendations learn on this phone from likes, skips, completions, and repeats.</p>
@@ -57,10 +59,10 @@ input[type=range]{width:100%;accent-color:var(--accent)}.times{display:flex;just
 </section>
 <section id="view-offline" class="view">
   <h2>Offline</h2>
-  <p class="notice">About <b>1.5 hours</b> of recommended music stored on this device. Eclectic checks for a nightly refresh when opened and updates the set once per day. iOS web apps cannot wake up while fully closed, so the refresh runs on first open after the nightly window, or while the app is left open.</p>
+  <p class="notice"><b>Security fix:</b> persistent Audius downloads are disabled. Audius API terms allow session-based caching only, and most recommended tracks are not marked downloadable by their artists. Previously downloaded Audius audio is purged from this device when v4.1 loads. Streaming remains available; offline downloads will return only from sources whose license expressly permits persistent copies.</p>
   <div id="offlineStatus" class="notice">Checking downloaded music…</div>
-  <p><button class="primary" id="downloadOfflineBtn">Download / update 1.5 hours</button></p>
-  <p><label class="sub"><input type="checkbox" id="autoOffline" checked> Automatic nightly update</label></p>
+  <p><button class="primary" id="downloadOfflineBtn" disabled>Offline downloads paused for license safety</button></p>
+  <p><label class="sub"><input type="checkbox" id="autoOffline" disabled> Automatic nightly update (disabled)</label></p>
   <div id="offlineProgress" class="sub"></div>
   <p><button class="ghost" id="playOfflineBtn">Play offline mix</button> <button class="ghost" id="clearOfflineBtn">Delete downloads</button></p>
   <div id="offlineList"></div>
@@ -114,6 +116,7 @@ function loadTaste(){try{const stored=JSON.parse(localStorage.getItem("eclectic.
  if(stored.version!==3){const reset=Object.assign({},DEFAULT_TASTE,{liked:stored.liked||[],favorites:stored.favorites||[],recent:stored.recent||[]});localStorage.setItem("eclectic.taste.v1",JSON.stringify(reset));return reset}
  return Object.assign({},DEFAULT_TASTE,stored)}catch{return Object.assign({},DEFAULT_TASTE)}}
 function saveTaste(){localStorage.setItem("eclectic.taste.v1",JSON.stringify(taste));renderLibrary()}
+function safeHttps(u){try{return new URL(u).protocol==="https:"?u:""}catch{return""}}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function fmt(sec){if(!isFinite(sec)||sec<0)return"0:00";sec=Math.floor(sec);return Math.floor(sec/60)+":"+String(sec%60).padStart(2,"0")}
 function score(t){let s=(taste.weights[t.genre]||1)*12+Math.log10((t.playCount||0)+10)*2+Math.log10((t.favoriteCount||0)+2)*3+(taste.artist[t.artist]||0);for(const tag of t.tags||[])s+=taste.tags[tag.toLowerCase()]||0;if(taste.liked.includes(t.id))s+=25;if(taste.disliked.includes(t.id))s-=60;s+=(taste.completions[t.id]||0)*4-(taste.skips[t.id]||0)*6-Math.min(taste.plays[t.id]||0,8)*.7;return s}
@@ -163,7 +166,7 @@ async function play(item,list,index){
  if(current&&!current.live&&audio.duration&&audio.currentTime/audio.duration<.5&&item.id!==current.id){taste.skips[current.id]=(taste.skips[current.id]||0)+1}
  if(current?.live&&stationStarted){const mins=(Date.now()-stationStarted)/60000;taste.weights[current.genre]=Math.min(2,(taste.weights[current.genre]||1)+Math.min(mins,30)*.002)}
  current=item;queue=list||[item];queueIndex=index??0;stationStarted=item.live?Date.now():null;
- audio.src=offlineBlobs.has(item.id)?URL.createObjectURL(offlineBlobs.get(item.id)):item.streamURL;$("#playerError").textContent="";
+ const src=safeHttps(item.streamURL);if(!src){$("#playerError").textContent="Blocked an unsafe stream URL.";return}audio.src=src;$("#playerError").textContent="";
  if(!item.live){taste.plays[item.id]=(taste.plays[item.id]||0)+1;taste.recent=[item,...taste.recent.filter(x=>x.id!==item.id)].slice(0,50)}
  saveTaste();updatePlayer();
  try{await audio.play()}catch(e){$("#playerError").textContent="That stream would not start. Try another track or station."}
@@ -216,8 +219,10 @@ async function idbDelete(id){const db=await idb();return new Promise((resolve,re
 async function idbClear(){const db=await idb();return new Promise((resolve,reject)=>{const tx=db.transaction("tracks","readwrite");tx.objectStore("tracks").clear();tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)})}
 function fmtBytes(n){if(!n)return"0 MB";return (n/1048576).toFixed(n>104857600?0:1)+" MB"}
 async function loadOffline(){
- try{const recs=await idbAll();offlineTracks=recs.map(r=>r.track);offlineBlobs=new Map(recs.map(r=>[r.id,r.blob]));}
- catch(e){offlineTracks=[];offlineBlobs=new Map()}
+ // Security/license fix: Audius permits session-based caching only, so purge persistent audio.
+ try{await idbClear()}catch(e){}
+ offlineTracks=[];offlineBlobs=new Map();
+ const m=offlineMeta();delete m.lastUpdate;m.auto=false;saveOfflineMeta(m);
  renderOffline();
 }
 function renderOffline(){
@@ -227,7 +232,7 @@ function renderOffline(){
  $("#autoOffline").checked=meta.auto!==false;
  $("#offlineStatus").innerHTML=offlineTracks.length?
   `<b>${offlineTracks.length} tracks • ${(secs/3600).toFixed(2)} hours • ${fmtBytes(bytes)}</b><br><span class="sub">Stored on this device${meta.lastUpdate?" • Updated "+new Date(meta.lastUpdate).toLocaleString():""}</span>`:
-  `<b>No offline music yet.</b><br><span class="sub">Tap download on Wi-Fi. About 1.5 hours is roughly 150–220 MB depending on track bitrate.</span>`;
+  `<b>No persistent offline music stored.</b><br><span class="sub">Prior Audius downloads were purged. Streaming and radio still work; taste data and favorites remain on this device and can be reset in Library.</span>`;
  $("#offlineList").innerHTML=offlineTracks.map((t,i)=>trackRow(t,offlineTracks,i)).join("");
  bindRows($("#offlineList"),offlineTracks);
 }
@@ -256,6 +261,7 @@ async function downloadTrackBlob(t,onProgress){
  return new Blob(chunks,{type:r.headers.get("content-type")||"audio/mpeg"});
 }
 async function updateOffline(reason){
+ $("#offlineProgress").textContent="Persistent downloads are disabled until a source expressly permits offline copies.";return;
  if(offlineDownloading)return;
  if(!navigator.onLine){$("#offlineProgress").textContent="Offline — connect to Wi-Fi to update downloads.";return}
  offlineDownloading=true;$("#downloadOfflineBtn").disabled=true;
@@ -279,7 +285,7 @@ async function updateOffline(reason){
   $("#offlineProgress").textContent=`Offline update complete: ${offlineTracks.length} tracks, ${(total/3600).toFixed(2)} hours${failed?", "+failed+" tracks failed and will retry next update":""}.`;
  }finally{offlineDownloading=false;$("#downloadOfflineBtn").disabled=false}
 }
-function maybeNightlyOffline(){
+function maybeNightlyOffline(){return;
  const meta=offlineMeta();if(meta.auto===false||offlineDownloading||!navigator.onLine)return;
  const now=new Date();const last=meta.lastUpdate?new Date(meta.lastUpdate):null;
  const due=!last||(now-last>20*3600*1000)||(last.toDateString()!==now.toDateString()&&now.getHours()>=2);
