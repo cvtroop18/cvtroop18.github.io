@@ -36,7 +36,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}.times{display:flex;just
 </style>
 </head>
 <body>
-<header><h1>Eclectic</h1><div class="sub">Yacht rock & classics • Americana country • Acoustic pop • ’90s R&B/rap</div></header>
+<header><h1>Eclectic</h1><div class="sub">Yacht rock & classics • Americana country • Acoustic pop • ’90s R&B/rap</div><div class="sub" style="color:#2dd4bf;font-weight:700">Taste profile v3 • reset from YouTube Music</div></header>
 <main class="wrap">
 <section id="view-home" class="view active">
   <p class="sub">Free on-demand discovery plus live radio. Recommendations learn on this phone from likes, skips, completions, and repeats.</p>
@@ -97,9 +97,9 @@ let taste=loadTaste();
 let playlists=[], stationsByGenre={}, radioGenre="Country", queue=[], queueIndex=-1, current=null, stationStarted=null;
 const audio=$("#audio");
 
-const DEFAULT_TASTE={version:2,weights:{Country:1.15,Pop:1.25,"90s Rap":.65,Oldies:1.8},liked:[],disliked:[],favorites:[],recent:[],plays:{},skips:{},completions:{},artist:{},tags:{"yacht rock":6,"soft rock":5,"classic rock":5,"folk rock":4,"singer songwriter":4,acoustic:4,americana:4,"country folk":4,"folk pop":3,"pop rock":3,"alternative rock":2,"90s r&b":2,"boom bap":1.5}};
+const DEFAULT_TASTE={version:3,weights:{Country:1.15,Pop:1.25,"90s Rap":.65,Oldies:1.8},liked:[],disliked:[],favorites:[],recent:[],plays:{},skips:{},completions:{},artist:{},tags:{"yacht rock":6,"soft rock":5,"classic rock":5,"folk rock":4,"singer songwriter":4,acoustic:4,americana:4,"country folk":4,"folk pop":3,"pop rock":3,"alternative rock":2,"90s r&b":2,"boom bap":1.5}};
 function loadTaste(){try{const stored=JSON.parse(localStorage.getItem("eclectic.taste.v1")||"{}");
- if(stored.version!==2){const reset=Object.assign({},DEFAULT_TASTE,{liked:stored.liked||[],favorites:stored.favorites||[],recent:stored.recent||[]});localStorage.setItem("eclectic.taste.v1",JSON.stringify(reset));return reset}
+ if(stored.version!==3){const reset=Object.assign({},DEFAULT_TASTE,{liked:stored.liked||[],favorites:stored.favorites||[],recent:stored.recent||[]});localStorage.setItem("eclectic.taste.v1",JSON.stringify(reset));return reset}
  return Object.assign({},DEFAULT_TASTE,stored)}catch{return Object.assign({},DEFAULT_TASTE)}}
 function saveTaste(){localStorage.setItem("eclectic.taste.v1",JSON.stringify(taste));renderLibrary()}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
