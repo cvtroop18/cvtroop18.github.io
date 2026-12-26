@@ -24,7 +24,7 @@ h1{margin:0;font-size:30px;letter-spacing:-.5px}h2{font-size:21px;margin:24px 0 
 button{font:inherit;cursor:pointer}.iconbtn{width:42px;height:42px;border-radius:50%;border:1px solid #334a7d;background:var(--card2);color:var(--text);font-size:18px;flex:0 0 auto}.iconbtn.on{color:var(--danger);border-color:var(--danger)}
 .primary{background:var(--accent);color:#04201b;border:0;border-radius:999px;padding:11px 16px;font-weight:800}.ghost{background:var(--card);color:var(--text);border:1px solid #334a7d;border-radius:999px;padding:10px 14px;font-weight:700}
 input[type=search]{width:100%;padding:14px 16px;border-radius:16px;border:1px solid #334a7d;background:var(--card);color:var(--text);font-size:17px}
-.tabs{position:fixed;left:0;right:0;bottom:0;z-index:8;display:grid;grid-template-columns:repeat(4,1fr);background:rgba(11,18,32,.96);backdrop-filter:blur(16px);border-top:1px solid #26365e;padding:8px 6px calc(env(safe-area-inset-bottom) + 8px)}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:8;display:grid;grid-template-columns:repeat(5,1fr);background:rgba(11,18,32,.96);backdrop-filter:blur(16px);border-top:1px solid #26365e;padding:8px 6px calc(env(safe-area-inset-bottom) + 8px)}
 .tab{background:none;border:0;color:var(--muted);font-size:12px;font-weight:700;padding:6px 2px}.tab b{display:block;font-size:22px;margin-bottom:2px}.tab.on{color:var(--accent)}
 .player{position:fixed;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom) + 72px);z-index:7;background:rgba(29,44,77,.97);border:1px solid #3b5794;border-radius:20px;padding:10px;box-shadow:0 16px 40px rgba(0,0,0,.45)}
 .player .row{background:none;border:0;padding:0;margin:0}.controls{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:8px}
@@ -36,7 +36,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}.times{display:flex;just
 </style>
 </head>
 <body>
-<header><h1>Eclectic</h1><div class="sub">Yacht rock & classics • Americana country • Acoustic pop • ’90s R&B/rap</div><div class="sub" style="color:#2dd4bf;font-weight:700">Taste profile v3.3 • reset from YouTube Music • instant playlists</div></header>
+<header><h1>Eclectic</h1><div class="sub">Yacht rock & classics • Americana country • Acoustic pop • ’90s R&B/rap</div><div class="sub" style="color:#2dd4bf;font-weight:700">Taste profile v4 • YouTube Music reset • offline downloads</div></header>
 <main class="wrap">
 <section id="view-home" class="view active">
   <p class="sub">Free on-demand discovery plus live radio. Recommendations learn on this phone from likes, skips, completions, and repeats.</p>
@@ -54,6 +54,16 @@ input[type=range]{width:100%;accent-color:var(--accent)}.times{display:flex;just
   <div class="chips" id="radioChips"></div>
   <p class="notice">One radio tab for familiar mainstream songs. Eclectic inserts no ads, but stations may play their own ads or DJ talk.</p>
   <div id="radioStatus" class="sub">Loading stations…</div><div id="stations"></div>
+</section>
+<section id="view-offline" class="view">
+  <h2>Offline</h2>
+  <p class="notice">About <b>1.5 hours</b> of recommended music stored on this device. Eclectic checks for a nightly refresh when opened and updates the set once per day. iOS web apps cannot wake up while fully closed, so the refresh runs on first open after the nightly window, or while the app is left open.</p>
+  <div id="offlineStatus" class="notice">Checking downloaded music…</div>
+  <p><button class="primary" id="downloadOfflineBtn">Download / update 1.5 hours</button></p>
+  <p><label class="sub"><input type="checkbox" id="autoOffline" checked> Automatic nightly update</label></p>
+  <div id="offlineProgress" class="sub"></div>
+  <p><button class="ghost" id="playOfflineBtn">Play offline mix</button> <button class="ghost" id="clearOfflineBtn">Delete downloads</button></p>
+  <div id="offlineList"></div>
 </section>
 <section id="view-library" class="view">
   <h2>Your taste</h2>
@@ -77,6 +87,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}.times{display:flex;just
 <button class="tab on" data-view="home"><b>⌂</b>Home</button>
 <button class="tab" data-view="search"><b>⌕</b>Search</button>
 <button class="tab" data-view="radio"><b>📻</b>Radio</button>
+<button class="tab" data-view="offline"><b>⬇</b>Offline</button>
 <button class="tab" data-view="library"><b>♡</b>Library</button>
 </nav>
 <audio id="audio" preload="auto" playsinline></audio>
@@ -152,7 +163,7 @@ async function play(item,list,index){
  if(current&&!current.live&&audio.duration&&audio.currentTime/audio.duration<.5&&item.id!==current.id){taste.skips[current.id]=(taste.skips[current.id]||0)+1}
  if(current?.live&&stationStarted){const mins=(Date.now()-stationStarted)/60000;taste.weights[current.genre]=Math.min(2,(taste.weights[current.genre]||1)+Math.min(mins,30)*.002)}
  current=item;queue=list||[item];queueIndex=index??0;stationStarted=item.live?Date.now():null;
- audio.src=item.streamURL;$("#playerError").textContent="";
+ audio.src=offlineBlobs.has(item.id)?URL.createObjectURL(offlineBlobs.get(item.id)):item.streamURL;$("#playerError").textContent="";
  if(!item.live){taste.plays[item.id]=(taste.plays[item.id]||0)+1;taste.recent=[item,...taste.recent.filter(x=>x.id!==item.id)].slice(0,50)}
  saveTaste();updatePlayer();
  try{await audio.play()}catch(e){$("#playerError").textContent="That stream would not start. Try another track or station."}
@@ -177,7 +188,7 @@ audio.addEventListener("timeupdate",()=>{if(current&&!current.live&&audio.durati
 audio.addEventListener("ended",()=>{if(current&&!current.live){taste.completions[current.id]=(taste.completions[current.id]||0)+1;taste.artist[current.artist]=(taste.artist[current.artist]||0)+.7;saveTaste();next()}});
 audio.addEventListener("error",()=>{$("#playerError").textContent="Stream error. Try another track or station.";updatePlayer()});
 $("#seek").addEventListener("input",e=>{if(audio.duration)audio.currentTime=e.target.value/1000*audio.duration});
-$$(".tab").forEach(b=>b.onclick=()=>{$$(".tab").forEach(x=>x.classList.toggle("on",x===b));$$(".view").forEach(v=>v.classList.toggle("active",v.id==="view-"+b.dataset.view));if(b.dataset.view==="radio")loadRadio();if(b.dataset.view==="library")renderLibrary();window.scrollTo({top:0,behavior:"smooth"})});
+$$(".tab").forEach(b=>b.onclick=()=>{$$(".tab").forEach(x=>x.classList.toggle("on",x===b));$$(".view").forEach(v=>v.classList.toggle("active",v.id==="view-"+b.dataset.view));if(b.dataset.view==="radio")loadRadio();if(b.dataset.view==="library")renderLibrary();if(b.dataset.view==="offline")loadOffline();window.scrollTo({top:0,behavior:"smooth"})});
 $("#searchForm").onsubmit=async e=>{e.preventDefault();const q=$("#searchInput").value.trim();if(!q)return;$("#searchStatus").innerHTML='<p class="sub">Searching…</p>';
  try{const genre=/country|americana|nashville/i.test(q)?"Country":/rap|hip hop|boom bap/i.test(q)?"90s Rap":/oldies|motown|doo wop|soul/i.test(q)?"Oldies":"Pop";
  const list=(await audius("tracks/search",{query:q,limit:40})).filter(x=>x.is_streamable&&!x.is_stream_gated).map(x=>mapTrack(x,genre)).filter(t=>usable(t)).sort((a,b)=>score(b)-score(a));
@@ -192,6 +203,97 @@ function renderLibrary(){
 }
 $("#refreshBtn").onclick=()=>{stationsByGenre={};loadCatalog();alert("Recommendations refreshed from your taste.")};
 $("#resetBtn").onclick=()=>{if(confirm("Reset favorites, history, and taste weights to your YouTube Music profile?")){localStorage.removeItem("eclectic.taste.v1");taste=loadTaste();saveTaste();loadCatalog()}};
+
+// ---- Offline downloads (IndexedDB, on-device) ----
+const OFFLINE_TARGET_SECONDS=5400;
+let offlineTracks=[],offlineBlobs=new Map(),offlineDownloading=false;
+function offlineMeta(){try{return JSON.parse(localStorage.getItem("eclectic.offline.meta")||"{}")}catch{return{}}}
+function saveOfflineMeta(m){localStorage.setItem("eclectic.offline.meta",JSON.stringify(m))}
+function idb(){return new Promise((resolve,reject)=>{const req=indexedDB.open("eclectic-offline",1);req.onupgradeneeded=()=>{req.result.createObjectStore("tracks",{keyPath:"id"})};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})}
+async function idbAll(){const db=await idb();return new Promise((resolve,reject)=>{const tx=db.transaction("tracks","readonly");const req=tx.objectStore("tracks").getAll();req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error)})}
+async function idbPut(rec){const db=await idb();return new Promise((resolve,reject)=>{const tx=db.transaction("tracks","readwrite");tx.objectStore("tracks").put(rec);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)})}
+async function idbDelete(id){const db=await idb();return new Promise((resolve,reject)=>{const tx=db.transaction("tracks","readwrite");tx.objectStore("tracks").delete(id);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)})}
+async function idbClear(){const db=await idb();return new Promise((resolve,reject)=>{const tx=db.transaction("tracks","readwrite");tx.objectStore("tracks").clear();tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)})}
+function fmtBytes(n){if(!n)return"0 MB";return (n/1048576).toFixed(n>104857600?0:1)+" MB"}
+async function loadOffline(){
+ try{const recs=await idbAll();offlineTracks=recs.map(r=>r.track);offlineBlobs=new Map(recs.map(r=>[r.id,r.blob]));}
+ catch(e){offlineTracks=[];offlineBlobs=new Map()}
+ renderOffline();
+}
+function renderOffline(){
+ const secs=offlineTracks.reduce((n,t)=>n+(t.duration||0),0);
+ const bytes=[...offlineBlobs.values()].reduce((n,b)=>n+(b?.size||0),0);
+ const meta=offlineMeta();
+ $("#autoOffline").checked=meta.auto!==false;
+ $("#offlineStatus").innerHTML=offlineTracks.length?
+  `<b>${offlineTracks.length} tracks • ${(secs/3600).toFixed(2)} hours • ${fmtBytes(bytes)}</b><br><span class="sub">Stored on this device${meta.lastUpdate?" • Updated "+new Date(meta.lastUpdate).toLocaleString():""}</span>`:
+  `<b>No offline music yet.</b><br><span class="sub">Tap download on Wi-Fi. About 1.5 hours is roughly 150–220 MB depending on track bitrate.</span>`;
+ $("#offlineList").innerHTML=offlineTracks.map((t,i)=>trackRow(t,offlineTracks,i)).join("");
+ bindRows($("#offlineList"),offlineTracks);
+}
+function offlineSelection(){
+ const pool=[];const seen=new Set();
+ const ordered=[...playlists].sort((a,b)=>(b.title==="Your Eclectic Mix")-(a.title==="Your Eclectic Mix"));
+ for(const p of ordered)for(const t of p.tracks)if(!seen.has(t.id)&&!t.live){seen.add(t.id);pool.push(t)}
+ pool.sort((a,b)=>score(b)-score(a));
+ const picked=[];let secs=0;
+ // Interleave by genre for variety while respecting taste ranking within genre.
+ const byGenre={};for(const t of pool)(byGenre[t.genre]??=[]).push(t);
+ const genreOrder=["Oldies","Pop","Country","90s Rap","Oldies","Pop","Country"];
+ let round=0;
+ while(secs<OFFLINE_TARGET_SECONDS&&genreOrder.some(g=>byGenre[g]?.length)){
+  for(const g of genreOrder){const t=byGenre[g]?.shift();if(t&&secs<OFFLINE_TARGET_SECONDS){picked.push(t);secs+=t.duration||180}}
+  if(++round>60)break;
+ }
+ return picked;
+}
+async function downloadTrackBlob(t,onProgress){
+ const url="https://api.audius.co/v1/tracks/"+encodeURIComponent(t.id)+"/stream";
+ const r=await fetch(url);if(!r.ok)throw new Error("Download "+r.status);
+ if(!r.body||!r.body.getReader)return await r.blob();
+ const reader=r.body.getReader();const chunks=[];let received=0;
+ while(true){const{done,value}=await reader.read();if(done)break;chunks.push(value);received+=value.length;onProgress?.(received)}
+ return new Blob(chunks,{type:r.headers.get("content-type")||"audio/mpeg"});
+}
+async function updateOffline(reason){
+ if(offlineDownloading)return;
+ if(!navigator.onLine){$("#offlineProgress").textContent="Offline — connect to Wi-Fi to update downloads.";return}
+ offlineDownloading=true;$("#downloadOfflineBtn").disabled=true;
+ const picked=offlineSelection();const pickedIds=new Set(picked.map(t=>t.id));
+ let done=0,failed=0,secs=0;
+ try{
+  for(const t of picked){
+   $("#offlineProgress").textContent=`Downloading ${done+1} of ${picked.length}: ${t.title}…`;
+   try{
+    if(!offlineBlobs.has(t.id)){const blob=await downloadTrackBlob(t);await idbPut({id:t.id,track:t,blob,downloadedAt:Date.now()});offlineBlobs.set(t.id,blob)}
+    secs+=t.duration||0;
+   }catch(e){failed++}
+   done++;$("#offlineProgress").textContent=`Downloaded ${done-failed} of ${picked.length} tracks • ${(secs/3600).toFixed(2)} hours so far${failed?" • "+failed+" failed":""}`;
+   await loadOffline();
+  }
+  // Remove tracks no longer in the nightly set only after the new set attempted.
+  for(const t of [...offlineTracks])if(!pickedIds.has(t.id)){await idbDelete(t.id);offlineBlobs.delete(t.id)}
+  const meta=offlineMeta();meta.lastUpdate=Date.now();meta.reason=reason||"manual";saveOfflineMeta(meta);
+  await loadOffline();
+  const total=offlineTracks.reduce((n,t)=>n+(t.duration||0),0);
+  $("#offlineProgress").textContent=`Offline update complete: ${offlineTracks.length} tracks, ${(total/3600).toFixed(2)} hours${failed?", "+failed+" tracks failed and will retry next update":""}.`;
+ }finally{offlineDownloading=false;$("#downloadOfflineBtn").disabled=false}
+}
+function maybeNightlyOffline(){
+ const meta=offlineMeta();if(meta.auto===false||offlineDownloading||!navigator.onLine)return;
+ const now=new Date();const last=meta.lastUpdate?new Date(meta.lastUpdate):null;
+ const due=!last||(now-last>20*3600*1000)||(last.toDateString()!==now.toDateString()&&now.getHours()>=2);
+ if(due&&offlineTracks.length)setTimeout(()=>updateOffline("nightly"),2500);
+}
+$("#downloadOfflineBtn").onclick=()=>updateOffline("manual");
+$("#clearOfflineBtn").onclick=async()=>{if(confirm("Delete all offline downloads from this device?")){await idbClear();offlineTracks=[];offlineBlobs=new Map();const m=offlineMeta();delete m.lastUpdate;saveOfflineMeta(m);renderOffline();$("#offlineProgress").textContent="Offline downloads deleted."}};
+$("#playOfflineBtn").onclick=()=>{if(offlineTracks.length)play(offlineTracks[0],offlineTracks,0);else $("#offlineProgress").textContent="Download offline music first."};
+$("#autoOffline").onchange=e=>{const m=offlineMeta();m.auto=e.target.checked;saveOfflineMeta(m)};
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)maybeNightlyOffline()});
+setInterval(maybeNightlyOffline,30*60*1000);
+if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+loadOffline().then(maybeNightlyOffline);
+
 renderLibrary();loadCatalog();
 </script>
 </body>
